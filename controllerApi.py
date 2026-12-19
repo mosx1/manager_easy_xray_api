@@ -179,7 +179,7 @@ def _client_link_config(user_id, public_key, server_name, short_id, host_name):
         "stats": {},
         "routing": {
             "balancers": [],
-            "domainStrategy": "AsIs",
+            "domainStrategy": "IPIfNonMatch",
             "rules": [
                 {
                     
