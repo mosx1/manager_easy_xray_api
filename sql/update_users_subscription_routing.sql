@@ -4,6 +4,9 @@
 -- в полях server_link таблиц public.users_subscription и
 -- public.user_to_subscription. VLESS-ссылки, строки, которые не являются
 -- JSON-объектами, и конфиги без массива routing.rules остаются без изменений.
+-- В user_to_subscription также пропускаются конфиги, создающие одинаковые
+-- server_link, и конфиги, если server_link входит в B-tree-индекс: полный
+-- массив rules превышает допустимый размер ключа такого индекса.
 -- Массив rules зафиксирован из текущей _client_link_config на 2026-12-26.
 --
 -- Так как server_link имеет тип text, измененные JSON-объекты будут
@@ -85,6 +88,49 @@ WHERE jsonb_typeof(vutsc.config -> 'routing') = 'object'
           IS DISTINCT FROM 'IPIfNonMatch'
   );
 
+CREATE TEMP TABLE _nonconflicting_user_to_subscription_updates ON COMMIT DROP AS
+SELECT
+    rputsu.telegram_id,
+    rputsu.server_id,
+    rputsu.original_server_link,
+    rputsu.config,
+    rputsu.updated_server_link
+FROM (
+    SELECT
+        putsu.*,
+        count(*) OVER (
+            PARTITION BY putsu.updated_server_link
+        ) AS updated_link_count
+    FROM _prepared_user_to_subscription_updates AS putsu
+) AS rputsu
+WHERE rputsu.updated_link_count = 1
+  AND NOT EXISTS (
+      SELECT 1
+      FROM public.user_to_subscription AS uts
+      WHERE uts.server_link = rputsu.updated_server_link
+        AND uts.server_link IS DISTINCT FROM rputsu.original_server_link
+  );
+
+CREATE TEMP TABLE _safe_user_to_subscription_updates ON COMMIT DROP AS
+SELECT nutsu.*
+FROM _nonconflicting_user_to_subscription_updates AS nutsu
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM pg_index AS pi
+    JOIN pg_class AS pc
+      ON pc.oid = pi.indexrelid
+    JOIN pg_am AS pa
+      ON pa.oid = pc.relam
+    JOIN pg_attribute AS pga
+      ON pga.attrelid = pi.indrelid
+     AND pga.attname = 'server_link'
+    WHERE pi.indrelid = 'public.user_to_subscription'::regclass
+      AND pi.indisvalid
+      AND pi.indisready
+      AND pa.amname = 'btree'
+      AND pga.attnum = ANY (pi.indkey::smallint[])
+);
+
 CREATE TABLE IF NOT EXISTS public.users_subscription_routing_backup (
     backup_batch text NOT NULL,
     telegram_id bigint NOT NULL,
@@ -134,13 +180,17 @@ SELECT
     clock_timestamp()::timestamp without time zone,
     original_server_link,
     updated_server_link
-FROM _prepared_user_to_subscription_updates
+FROM _safe_user_to_subscription_updates
 ON CONFLICT (backup_batch, telegram_id, server_id) DO NOTHING;
 
 DO $check$
 DECLARE
     usersSubscriptionConfigs bigint;
+    userToSubscriptionCandidates bigint;
+    nonconflictingUserToSubscriptionConfigs bigint;
     userToSubscriptionConfigs bigint;
+    skippedConflictingConfigs bigint;
+    skippedIndexedConfigs bigint;
     duplicateTargetPairs bigint;
     duplicateFinalLinks bigint;
 BEGIN
@@ -151,10 +201,25 @@ BEGIN
       AND jsonb_typeof(config #> '{routing,rules}') = 'array';
 
     SELECT count(*)
-    INTO userToSubscriptionConfigs
+    INTO userToSubscriptionCandidates
     FROM _prepared_user_to_subscription_updates;
 
-    IF usersSubscriptionConfigs + userToSubscriptionConfigs = 0 THEN
+    SELECT count(*)
+    INTO nonconflictingUserToSubscriptionConfigs
+    FROM _nonconflicting_user_to_subscription_updates;
+
+    SELECT count(*)
+    INTO userToSubscriptionConfigs
+    FROM _safe_user_to_subscription_updates;
+
+    skippedConflictingConfigs :=
+        userToSubscriptionCandidates
+        - nonconflictingUserToSubscriptionConfigs;
+    skippedIndexedConfigs :=
+        nonconflictingUserToSubscriptionConfigs
+        - userToSubscriptionConfigs;
+
+    IF usersSubscriptionConfigs + userToSubscriptionCandidates = 0 THEN
         RAISE EXCEPTION 'Не найдено ни одного JSON-конфига с routing.rules';
     END IF;
 
@@ -162,10 +227,10 @@ BEGIN
     INTO duplicateTargetPairs
     FROM (
         SELECT telegram_id, server_id
-        FROM _prepared_user_to_subscription_updates
+        FROM _safe_user_to_subscription_updates
         GROUP BY telegram_id, server_id
         HAVING count(*) > 1
-    ) AS duplicate_pairs;
+    ) AS dp;
 
     IF duplicateTargetPairs <> 0 THEN
         RAISE EXCEPTION
@@ -178,16 +243,16 @@ BEGIN
     FROM (
         SELECT
             COALESCE(
-                putsu.updated_server_link,
+                sutsu.updated_server_link,
                 uts.server_link
             ) AS final_server_link
         FROM public.user_to_subscription AS uts
-        LEFT JOIN _prepared_user_to_subscription_updates AS putsu
-          ON putsu.original_server_link = uts.server_link
+        LEFT JOIN _safe_user_to_subscription_updates AS sutsu
+          ON sutsu.original_server_link = uts.server_link
         GROUP BY final_server_link
         HAVING count(*) > 1
-           AND bool_or(putsu.original_server_link IS NOT NULL)
-    ) AS duplicate_links;
+           AND bool_or(sutsu.original_server_link IS NOT NULL)
+    ) AS dl;
 
     IF duplicateFinalLinks <> 0 THEN
         RAISE EXCEPTION
@@ -196,9 +261,11 @@ BEGIN
     END IF;
 
     RAISE NOTICE
-        'Будет обработано: users_subscription=%, user_to_subscription=%',
+        'Будет обработано: users_subscription=%, user_to_subscription=%, пропущено конфликтных=%, пропущено из-за B-tree-индекса=%',
         usersSubscriptionConfigs,
-        userToSubscriptionConfigs;
+        userToSubscriptionConfigs,
+        skippedConflictingConfigs,
+        skippedIndexedConfigs;
 END;
 $check$;
 
@@ -225,9 +292,9 @@ WHERE us.telegram_id = vusc.telegram_id
   );
 
 UPDATE public.user_to_subscription AS uts
-SET server_link = putsu.updated_server_link
-FROM _prepared_user_to_subscription_updates AS putsu
-WHERE uts.server_link = putsu.original_server_link;
+SET server_link = sutsu.updated_server_link
+FROM _safe_user_to_subscription_updates AS sutsu
+WHERE uts.server_link = sutsu.original_server_link;
 
 DO $verify$
 DECLARE
@@ -267,9 +334,9 @@ BEGIN
 
     SELECT count(*)
     INTO invalidUserToSubscriptionConfigs
-    FROM _prepared_user_to_subscription_updates AS putsu
+    FROM _safe_user_to_subscription_updates AS sutsu
     LEFT JOIN public.user_to_subscription AS uts
-      ON uts.server_link = putsu.updated_server_link
+      ON uts.server_link = sutsu.updated_server_link
     CROSS JOIN _target_routing_rules AS trr
     WHERE uts.server_link IS NULL
        OR pg_temp.try_parse_jsonb(uts.server_link) IS NULL
@@ -282,7 +349,7 @@ BEGIN
                #- '{routing,rules}'
                #- '{routing,domainStrategy}'
        ) IS DISTINCT FROM (
-           putsu.config
+           sutsu.config
                #- '{routing,rules}'
                #- '{routing,domainStrategy}'
        );
