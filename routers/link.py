@@ -13,5 +13,4 @@ router = APIRouter(
 
 @router.get("/linkconf", summary="JSON конфиг клиента (Reality) для v2rayTun")
 async def link_conf(userId: int, response: Response):
-    response.headers["routing"] = getIncyRoutingHeader()
     return {"link": await create_link(str(userId))}
