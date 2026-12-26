@@ -735,8 +735,6 @@ def _client_link_config(user_id, public_key, server_name, short_id, host_name):
                         "domain:zentotem.net",
                         "full:api.ipify.org",
                         "full:checkip.amazonaws.com",
-                        "geosite:cn",
-                        "domain:cn",
                         "domain:xn--fiqs8s",
                         "domain:xn--fiqz9s",
                         "domain:xn--55qx5d",
@@ -744,10 +742,6 @@ def _client_link_config(user_id, public_key, server_name, short_id, host_name):
                         "domain:ru",
                         "domain:xn--p1ai",
                         "domain:xn--90ais",
-                        "domain:ir",
-                        "geosite:apple",
-                        "geosite:private",
-                        "geosite:apple",
                         "geosite:yandex",
                         "domain:gmail.com",
                         "domain:kuzmos.ru"
@@ -756,9 +750,7 @@ def _client_link_config(user_id, public_key, server_name, short_id, host_name):
                 },
                 {
                     "ip": [
-                        "geoip:cn",
-                        "geoip:ru",
-                        "geoip:ir"
+                        "geoip:ru"
                     ],
                     "type": "field",
                     "outboundTag": "direct"
