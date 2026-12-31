@@ -143,7 +143,7 @@
             // providing outstanding performance and no fingerprints of double-encrypted TLS.
             // XTLS has the same security as TLS.
             // https://xtls.github.io/en/config/transport.html#streamsettingsobject
-            "flow": "xtls-rprx-vision"
+            "flow": "xtls-rprx-vision-udp443"
           }
         ],
         "decryption": "none"
@@ -203,7 +203,7 @@
             // providing outstanding performance and no fingerprints of double-encrypted TLS.
             // XTLS has the same security as TLS.
             // https://xtls.github.io/en/config/transport.html#streamsettingsobject
-            "flow": "xtls-rprx-vision"
+            "flow": "xtls-rprx-vision-udp443"
           }
         ],
         "decryption": "none"

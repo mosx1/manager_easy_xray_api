@@ -847,7 +847,7 @@ class EasyXray:
                     {
                         "id": user_id,
                         "email": email,
-                        "flow": "xtls-rprx-vision",
+                        "flow": "xtls-rprx-vision-udp443",
                     }
                 )
                 reality["streamSettings"]["realitySettings"]["shortIds"].append(
@@ -1202,7 +1202,7 @@ class EasyXray:
             if client.get("email") != email:
                 continue
             client["id"] = user_id
-            client["flow"] = "xtls-rprx-vision"
+            client["flow"] = "xtls-rprx-vision-udp443"
             if index < len(short_ids):
                 return short_ids[index]
             short_id = self._openssl_rand_hex(8)
@@ -1213,7 +1213,7 @@ class EasyXray:
             {
                 "id": user_id,
                 "email": email,
-                "flow": "xtls-rprx-vision",
+                "flow": "xtls-rprx-vision-udp443",
             }
         )
         short_ids.append(short_id)
@@ -1264,7 +1264,7 @@ class EasyXray:
                         "users": [
                             {
                                 "id": user_id,
-                                "flow": "xtls-rprx-vision",
+                                "flow": "xtls-rprx-vision-udp443",
                                 "email": email,
                                 "encryption": "none",
                             }
@@ -1441,7 +1441,7 @@ class EasyXray:
                 {
                     "id": user_id,
                     "email": f"{username}@example.com",
-                    "flow": "xtls-rprx-vision",
+                    "flow": "xtls-rprx-vision-udp443",
                 }
             )
             reality["streamSettings"]["realitySettings"]["shortIds"].append(short_id)

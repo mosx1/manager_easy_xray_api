@@ -74,7 +74,7 @@ def _client_link_config(user_id, public_key, server_name, short_id, host_name):
                             "users": [
                                 {
                                     "encryption": "none",
-                                    "flow": "xtls-rprx-vision",
+                                    "flow": "xtls-rprx-vision-udp443",
                                     "id": user_id,
                                     "level": 8,
                                     "email": "",
