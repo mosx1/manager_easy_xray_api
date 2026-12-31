@@ -87,9 +87,6 @@
       {
         "type": "field",
         "domain": [
-            "geosite:cn",
-            "domain:cn",
-            // punycode for national Chinese top-level domains .中国, .中國, .公司, .网络
             "domain:xn--fiqs8s",
             "domain:xn--fiqz9s",
             "domain:xn--55qx5d",
@@ -108,7 +105,6 @@
       {
         "type": "field",
         "ip": [
-            "geoip:cn",
             "geoip:ru",
             "geoip:ir"
         ],
